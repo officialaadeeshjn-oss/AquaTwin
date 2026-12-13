@@ -1,0 +1,63 @@
+# Dependabot Configuration for AquaTwin v2
+# Automated dependency updates
+
+version: 2
+updates:
+  # Python dependencies (pip)
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:00"
+      timezone: "UTC"
+    labels:
+      - "dependencies"
+      - "python"
+    commit-message:
+      prefix: "[deps] "
+      prefix-development: "[deps-dev] "
+    allow:
+      - dependency-type: "direct"
+      - dependency-type: "indirect"
+    ignore:
+      # Pin major versions that might break compatibility
+      - dependency-name: "numpy"
+        versions: ["2.x"]
+      - dependency-name: "pandas"
+        versions: ["3.x"]
+      - dependency-name: "geopandas"
+        versions: ["1.x"]
+      - dependency-name: "fastapi"
+        versions: ["1.x"]
+      - dependency-name: "uvicorn"
+        versions: ["1.x"]
+    open-pull-requests-limit: 10
+
+  # Docker dependencies
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:30"
+      timezone: "UTC"
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "[deps-docker] "
+
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "05:00"
+      timezone: "UTC"
+    labels:
+      - "dependencies"
+      - "github-actions"
+    commit-message:
+      prefix: "[deps-actions] "

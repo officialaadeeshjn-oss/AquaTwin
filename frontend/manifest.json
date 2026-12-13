@@ -1,0 +1,103 @@
+{
+    "name": "AquaTwin",
+    "short_name": "AquaTwin",
+    "description": "Digital Twin for Water Bodies - Past, Present, Future, Treatment",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#2c5f8a",
+    "theme_color": "#2c5f8a",
+    "orientation": "portrait-primary",
+    "scope": "/",
+    "lang": "en",
+    "categories": ["utilities", "education", "science"],
+    "icons": [
+        {
+            "src": "assets/images/icon-72.png",
+            "sizes": "72x72",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "assets/images/icon-96.png",
+            "sizes": "96x96",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "assets/images/icon-128.png",
+            "sizes": "128x128",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "assets/images/icon-144.png",
+            "sizes": "144x144",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "assets/images/icon-152.png",
+            "sizes": "152x152",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "assets/images/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "assets/images/icon-384.png",
+            "sizes": "384x384",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "assets/images/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Find Nearby Waterbodies",
+            "short_name": "Nearby",
+            "description": "Find waterbodies near your location",
+            "url": "/?locate=true",
+            "icons": [{ "src": "assets/images/shortcut-locate.png", "sizes": "96x96" }]
+        },
+        {
+            "name": "Search Waterbodies",
+            "short_name": "Search",
+            "description": "Search for waterbodies by name",
+            "url": "/?search=true",
+            "icons": [{ "src": "assets/images/shortcut-search.png", "sizes": "96x96" }]
+        }
+    ],
+    "screenshots": [
+        {
+            "src": "assets/images/screenshot1.png",
+            "sizes": "1280x720",
+            "type": "image/png",
+            "form_factor": "wide",
+            "label": "Map view with waterbodies"
+        },
+        {
+            "src": "assets/images/screenshot2.png",
+            "sizes": "750x1334",
+            "type": "image/png",
+            "form_factor": "narrow",
+            "label": "Waterbody details"
+        }
+    ],
+    "prefer_related_applications": false,
+    "related_applications": [],
+    "edge_side_panel": {
+        "preferred_width": 400
+    },
+    "launch_handler": {
+        "client_mode": "focus-existing"
+    }
+}

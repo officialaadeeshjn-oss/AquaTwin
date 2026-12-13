@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#2c5f8a">
+    <meta name="description" content="AquaTwin - Digital Twin for Water Bodies">
+    <title>AquaTwin - Water Body Digital Twin</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <link rel="stylesheet" href="assets/css/main.css?v=2.0.8" />
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="AquaTwin">
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <header class="header" role="banner">
+            <div class="header-content">
+                <h1 class="logo" aria-label="AquaTwin">🌊 AquaTwin</h1>
+                <p class="tagline">Digital Twin for Water Bodies</p>
+            </div>
+            <div class="header-actions">
+                <button id="wqi-directory-btn" class="btn btn-secondary" title="India & Bengaluru WQI Reports" style="font-size:0.8rem;padding:0 10px;">📊 India & BLR WQI</button>
+                <button id="locate-btn" class="btn btn-icon" aria-label="Use my location" title="Use my location">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M12 2v2M12 20v2M2 12h2M20 12h2"></path>
+                    </svg>
+                </button>
+                <button id="layers-btn" class="btn btn-icon" aria-label="Map layers" title="Map layers">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                        <polyline points="2 17 12 22 22 17"></polyline>
+                        <polyline points="2 12 12 17 22 12"></polyline>
+                    </svg>
+                </button>
+                <button id="theme-toggle" class="btn btn-icon" aria-label="Toggle dark mode" title="Toggle dark mode">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="sun-icon">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line>
+                        <line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    </svg>
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="moon-icon" style="display:none;">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Search Bar -->
+        <div class="search-bar" role="search">
+            <div class="search-input-wrapper">
+                <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="text" id="search-input" class="search-input" placeholder="Search waterbodies..." autocomplete="off" aria-label="Search waterbodies">
+                <div id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Search suggestions"></div>
+            </div>
+            <button id="draw-btn" class="btn btn-secondary" aria-label="Draw area" title="Draw area to find waterbodies">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                    <polyline points="2 17 12 22 22 17"></polyline>
+                    <polyline points="2 12 12 17 22 12"></polyline>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Main Layout -->
+        <div class="main-layout">
+            <!-- Map Panel -->
+            <div class="map-panel" id="map-panel" role="application" aria-label="Interactive map">
+                <div id="map"></div>
+                <div class="map-controls">
+                    <div class="map-scale" id="map-scale" aria-label="Map scale"></div>
+                    <div class="map-coordinates" id="map-coordinates" aria-label="Coordinates"></div>
+                </div>
+                <div class="map-legend" id="map-legend" role="region" aria-label="Map legend"></div>
+            </div>
+
+            <!-- Bottom Sheet (Mobile) / Sidebar (Desktop) -->
+            <div class="bottom-sheet" id="bottom-sheet" role="dialog" aria-label="Waterbody details" aria-modal="false">
+                <div class="sheet-handle" aria-label="Drag to resize">
+                    <span></span>
+                </div>
+                <div class="sheet-content" id="sheet-content">
+                    <!-- Content loaded dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading Overlay -->
+        <div class="loading-overlay" id="loading-overlay" role="status" aria-live="polite" hidden>
+            <div class="spinner"></div>
+            <p id="loading-text">Loading...</p>
+        </div>
+
+        <!-- Toast Container -->
+        <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <script src="assets/js/config.js?v=2.0.8"></script>
+    <script src="assets/js/api.js?v=2.0.8"></script>
+    <script src="assets/js/map.js?v=2.0.8"></script>
+    <script src="assets/js/charts.js?v=2.0.8"></script>
+    <script src="assets/js/ui.js?v=2.0.8"></script>
+    <script src="assets/js/app.js?v=2.0.8"></script>
+    
+    <!-- Service Worker Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js').catch(() => {});
+        }
+    </script>
+</body>
+</html>

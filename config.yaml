@@ -1,0 +1,207 @@
+# AquaTwin v2 Configuration
+# All parameters with defaults - override via environment variables
+
+# Data settings
+data:
+  years_history: 7
+  forecast_horizon_months: 12
+  min_forecast_points: 24
+  max_interpolation_gap_days: 90
+  confidence_warning_threshold: 0.6
+  nearby_radius_km: [5, 10, 25]
+  max_water_body_distance_km: 5
+
+# Water quality standards (BIS IS 10500:2012 + WHO + CPCB)
+standards:
+  drinking:
+    ph: {min: 6.5, max: 8.5, unit: ""}
+    tds: {max: 500, unit: "mg/L"}
+    turbidity: {max: 1, unit: "NTU"}
+    fluoride: {max: 1.0, unit: "mg/L"}
+    arsenic: {max: 0.01, unit: "mg/L"}
+    nitrate: {max: 45, unit: "mg/L"}
+    iron: {max: 0.3, unit: "mg/L"}
+    manganese: {max: 0.1, unit: "mg/L"}
+    total_hardness: {max: 200, unit: "mg/L CaCO3"}
+    calcium: {max: 75, unit: "mg/L"}
+    magnesium: {max: 30, unit: "mg/L"}
+    chloride: {max: 250, unit: "mg/L"}
+    sulfate: {max: 200, unit: "mg/L"}
+    total_coliform: {max: 0, unit: "MPN/100ml"}
+    e_coli: {max: 0, unit: "MPN/100ml"}
+    lead: {max: 0.01, unit: "mg/L"}
+    cadmium: {max: 0.003, unit: "mg/L"}
+    chromium: {max: 0.05, unit: "mg/L"}
+    mercury: {max: 0.001, unit: "mg/L"}
+    ammonia: {max: 0.5, unit: "mg/L"}
+    phosphate: {max: 0.1, unit: "mg/L"}
+    dissolved_oxygen: {min: 5, unit: "mg/L"}
+    bod: {max: 5, unit: "mg/L"}
+    cod: {max: 10, unit: "mg/L"}
+
+  bathing:
+    ph: {min: 6.5, max: 8.5, unit: ""}
+    bod: {max: 3, unit: "mg/L"}
+    dissolved_oxygen: {min: 5, unit: "mg/L"}
+    fecal_coliform: {max: 500, unit: "MPN/100ml"}
+    total_coliform: {max: 5000, unit: "MPN/100ml"}
+
+  irrigation:
+    ph: {min: 6.0, max: 8.5, unit: ""}
+    ec: {max: 2250, unit: "µS/cm"}
+    sar: {max: 26, unit: ""}
+    boron: {max: 2.0, unit: "mg/L"}
+    chloride: {max: 600, unit: "mg/L"}
+    sulfate: {max: 1000, unit: "mg/L"}
+    nitrate: {max: 100, unit: "mg/L"}
+    fluoride: {max: 1.0, unit: "mg/L"}
+
+  fishing:
+    ph: {min: 6.5, max: 8.5, unit: ""}
+    dissolved_oxygen: {min: 4, unit: "mg/L"}
+    bod: {max: 6, unit: "mg/L"}
+    ammonia: {max: 1.0, unit: "mg/L"}
+
+# Geochemistry settings
+geochem:
+  default_temperature: 25.0
+  default_ph: 7.5
+  default_pe: 4.0
+  database: "minteq.v4.dat"
+  target_elements: ["F", "As", "Fe", "Mn", "Ca", "Mg", "N", "S", "Cl", "Pb", "Cd", "Cr", "Hg"]
+
+# Quantum chemistry settings
+quantum:
+  method: "GFN2-xTB"
+  solvent: "water"
+  adsorbents:
+    - name: "alumina"
+      formula: "Al2O3"
+      surface: "110"
+    - name: "iron_oxide"
+      formula: "Fe2O3"
+      surface: "001"
+    - name: "biochar"
+      formula: "C"
+      surface: "amorphous"
+    - name: "activated_carbon"
+      formula: "C"
+      surface: "amorphous"
+  contaminants:
+    - name: "fluoride"
+      formula: "F-"
+      charge: -1
+    - name: "arsenate"
+      formula: "HAsO4^2-"
+      charge: -2
+    - name: "arsenite"
+      formula: "H3AsO3"
+      charge: 0
+    - name: "nitrate"
+      formula: "NO3-"
+      charge: -1
+    - name: "lead"
+      formula: "Pb2+"
+      charge: 2
+    - name: "cadmium"
+      formula: "Cd2+"
+      charge: 2
+
+# Health risk assessment
+health:
+  adult:
+    body_weight: 70.0
+    water_intake: 2.0
+    exposure_frequency: 365
+    exposure_duration: 30
+    averaging_time_cancer: 25550
+    averaging_time_noncancer: 10950
+  child:
+    body_weight: 15.0
+    water_intake: 1.0
+    exposure_frequency: 365
+    exposure_duration: 6
+    averaging_time_cancer: 25550
+    averaging_time_noncancer: 2190
+  reference_doses:
+    fluoride: 0.06
+    arsenic: 0.0003
+    nitrate: 1.6
+    lead: 0.0035
+    cadmium: 0.001
+    chromium: 0.003
+    mercury: 0.0001
+  cancer_slope_factors:
+    arsenic: 1.5
+    chromium: 0.5
+
+# Anomaly detection
+anomaly:
+  isolation_forest:
+    n_estimators: 100
+    contamination: 0.05
+    random_state: 42
+  change_point:
+    model: "rbf"
+    min_size: 30
+    pen: 10
+
+# Forecasting
+forecast:
+  models: ["sarima", "xgboost", "ensemble"]
+  sarima_order: [1, 1, 1]
+  sarima_seasonal_order: [1, 1, 1, 12]
+  cv_folds: 5
+  backtest_years: 1
+
+# Treatment design
+treatment:
+  langmuir:
+    max_concentration: 100
+    n_points: 10
+  kinetic:
+    time_points: [0, 5, 15, 30, 60, 120, 240, 480, 1440]
+  adsorbent_costs:
+    alumina: 2.5
+    iron_oxide: 1.8
+    biochar: 0.5
+    activated_carbon: 3.0
+  target_removal: 0.95
+
+# Report settings
+report:
+  output_dir: "./reports/output"
+  logo_path: "./frontend/assets/images/logo.png"
+  include_3d: true
+  currency: "INR"
+  base_cost_per_kl: 50
+
+# API settings
+api:
+  host: "0.0.0.0"
+  port: 8000
+  debug: true
+  cors_origins: ["http://localhost:3000", "http://localhost:8000", "http://127.0.0.1:3000", "http://127.0.0.1:8000"]
+
+# Satellite
+satellite:
+  bands:
+    blue: "B2"
+    green: "B3"
+    red: "B4"
+    nir: "B8"
+    swir1: "B11"
+    swir2: "B12"
+  indices:
+    ndwi: "(B3 - B8) / (B3 + B8)"
+    mndwi: "(B3 - B11) / (B3 + B11)"
+    ndci: "(B5 - B4) / (B5 + B4)"
+    turbidity: "(B4 - B3) / (B4 + B3)"
+  max_cloud_probability: 30
+  composite_days: 16
+
+# Logging
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: "./logs/aquatwin.log"

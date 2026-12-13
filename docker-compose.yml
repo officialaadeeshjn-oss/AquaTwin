@@ -1,0 +1,147 @@
+version: '3.8'
+
+# AquaTwin v2 Docker Compose
+# Usage:
+#   Development:  docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+#   Production:   docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  # ============================================
+  # Main Application
+  # ============================================
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder  # Use builder stage for dev (includes dev tools)
+    image: aquatwin:latest
+    container_name: aquatwin-app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - AQUATWIN_CONFIG=config.yaml
+      - LOG_LEVEL=INFO
+    ports:
+      - "8000:8000"
+    volumes:
+      # Mount source for hot reload (dev)
+      - ./backend:/app/backend:ro
+      - ./frontend:/app/frontend:ro
+      - ./config.yaml:/app/config.yaml:ro
+      - ./scripts:/app/scripts:ro
+      - ./tests:/app/tests:ro
+      - ./docs:/app/docs:ro
+      # Data persistence
+      - aquatwin-data:/app/sample_data
+      - aquatwin-reports:/app/reports/output
+    depends_on:
+      - redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ============================================
+  # Redis for caching / session / Celery
+  # ============================================
+  redis:
+    image: redis:7-alpine
+    container_name: aquatwin-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - aquatwin-redis:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================
+  # Nginx Reverse Proxy (Production)
+  # ============================================
+  nginx:
+    image: nginx:alpine
+    container_name: aquatwin-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+      - ./frontend:/app/frontend:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+    profiles:
+      - production  # Only start with --profile production
+
+  # ============================================
+  # Certbot for Let's Encrypt SSL
+  # ============================================
+  certbot:
+    image: certbot/certbot
+    container_name: aquatwin-certbot
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done'"
+    profiles:
+      - production
+
+  # ============================================
+  # Celery Worker (Background Tasks)
+  # ============================================
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aquatwin-worker
+    command: celery -A backend.tasks.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      - PYTHONUNBUFFERED=1
+      - AQUATWIN_CONFIG=config.yaml
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    volumes:
+      - ./backend:/app/backend:ro
+      - ./config.yaml:/app/config.yaml:ro
+    depends_on:
+      - redis
+      - app
+    restart: unless-stopped
+    profiles:
+      - background
+
+  # ============================================
+  # Flower (Celery Monitoring)
+  # ============================================
+  flower:
+    image: mher/flower:latest
+    container_name: aquatwin-flower
+    ports:
+      - "5555:5555"
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - FLOWER_PORT=5555
+    depends_on:
+      - redis
+    profiles:
+      - monitoring
+
+volumes:
+  aquatwin-data:
+    driver: local
+  aquatwin-reports:
+    driver: local
+  aquatwin-redis:
+    driver: local
+
+networks:
+  default:
+    name: aquatwin-network

@@ -1,0 +1,95 @@
+version: '3.8'
+
+# Development Override
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  app:
+    build:
+      target: builder  # Use builder stage with dev tools
+    container_name: aquatwin-app-dev
+    command: >
+      sh -c "python scripts/download_sample_data.py &&
+             uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/backend"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - AQUATWIN_CONFIG=config.yaml
+      - LOG_LEVEL=DEBUG
+      - UVICORN_RELOAD=true
+    volumes:
+      - ./backend:/app/backend
+      - ./frontend:/app/frontend
+      - ./config.yaml:/app/config.yaml
+      - ./scripts:/app/scripts
+      - ./tests:/app/tests
+      - ./docs:/app/docs
+      - aquatwin-data:/app/sample_data
+      - aquatwin-reports:/app/reports/output
+    ports:
+      - "8000:8000"
+    stdin_open: true
+    tty: true
+
+  # Frontend dev server (Vite/React alternative)
+  # frontend-dev:
+  #   image: node:20-alpine
+  #   container_name: aquatwin-frontend-dev
+  #   working_dir: /app/frontend
+  #   command: npm run dev -- --host 0.0.0.0 --port 3000
+  #   ports:
+  #     - "3000:3000"
+  #   volumes:
+  #     - ./frontend:/app/frontend
+  #   profiles:
+  #     - frontend-dev
+
+  # Debugpy for VS Code debugging
+  debug:
+    build:
+      target: builder
+    container_name: aquatwin-debug
+    command: >
+      sh -c "pip install debugpy &&
+             python -m debugpy --listen 0.0.0.0:5678 --wait-for-client -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload"
+    ports:
+      - "5678:5678"
+    volumes:
+      - ./backend:/app/backend
+      - ./config.yaml:/app/config.yaml
+    profiles:
+      - debug
+
+  # Jupyter Lab for data exploration
+  jupyter:
+    image: jupyter/datascience-notebook:python-3.10
+    container_name: aquatwin-jupyter
+    command: start-notebook.sh --NotebookApp.token='' --NotebookApp.password='' --NotebookApp.allow_origin='*' --NotebookApp.ip='0.0.0.0'
+    ports:
+      - "8888:8888"
+    volumes:
+      - ./backend:/home/jovyan/backend
+      - ./sample_data:/home/jovyan/sample_data
+      - ./scripts:/home/jovyan/scripts
+      - ./notebooks:/home/jovyan/notebooks
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+    profiles:
+      - jupyter
+
+  # Database GUI
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: aquatwin-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@aquatwin.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - aquatwin-pgadmin:/var/lib/pgadmin
+    profiles:
+      - db-tools
+
+volumes:
+  aquatwin-pgadmin:

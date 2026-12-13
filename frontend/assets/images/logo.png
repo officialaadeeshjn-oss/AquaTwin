@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="100" cy="100" r="90" fill="#2c5f8a"/>
+  <path d="M100 20 C100 20 100 180 100 180 S100 20 100 20 Z" fill="#e74c3c"/>
+  <circle cx="100" cy="110" r="20" fill="#e74c3c"/>
+  <text x="100" y="170" font-family="Arial, sans-serif" font-size="24" font-weight="bold" fill="white" text-anchor="middle">AquaTwin</text>
+</svg>

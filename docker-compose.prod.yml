@@ -1,0 +1,113 @@
+version: '3.8'
+
+# Production Override
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  app:
+    build:
+      target: production  # Use final production stage
+    image: aquatwin:prod
+    container_name: aquatwin-app-prod
+    environment:
+      - PYTHONUNBUFFERED=1
+      - AQUATWIN_CONFIG=config.yaml
+      - LOG_LEVEL=WARNING
+      - WORKERS=4
+    ports: []  # No direct port exposure; nginx proxies
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - aquatwin-data:/app/sample_data
+      - aquatwin-reports:/app/reports/output
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  nginx:
+    image: nginx:alpine
+    container_name: aquatwin-nginx-prod
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - app
+    restart: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  certbot:
+    image: certbot/certbot
+    container_name: aquatwin-certbot-prod
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew --quiet; sleep 12h & wait $${!}; done'"
+    restart: always
+
+  # Optional: PostgreSQL for production data
+  # postgres:
+  #   image: postgres:15-alpine
+  #   container_name: aquatwin-postgres
+  #   environment:
+  #     POSTGRES_DB: aquatwin
+  #     POSTGRES_USER: aquatwin
+  #     POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+  #   volumes:
+  #     - aquatwin-postgres:/var/lib/postgresql/data
+  #     - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
+  #   secrets:
+  #     - db_password
+  #   restart: always
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U aquatwin -d aquatwin"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+
+  # Optional: Prometheus metrics exporter
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   container_name: aquatwin-prometheus
+  #   ports:
+  #     - "9090:9090"
+  #   volumes:
+  #     - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  #     - aquatwin-prometheus:/prometheus
+  #   command:
+  #     - '--config.file=/etc/prometheus/prometheus.yml'
+  #     - '--storage.tsdb.path=/prometheus'
+  #   restart: always
+
+# secrets:
+#   db_password:
+#     file: ./secrets/db_password.txt
+
+volumes:
+  aquatwin-data:
+  aquatwin-reports:
+  aquatwin-redis:
+  # aquatwin-postgres:
+  # aquatwin-prometheus:
+
+networks:
+  default:
+    name: aquatwin-prod-network

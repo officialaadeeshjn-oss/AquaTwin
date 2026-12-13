@@ -1,0 +1,471 @@
+{
+  "created_at": "2026-12-13T23:00:25.853503",
+  "stations_count": 60,
+  "records_count": 108384,
+  "years": 7,
+  "states_covered": [
+    "Andhra Pradesh",
+    "Assam",
+    "Delhi",
+    "Gujarat",
+    "Jammu and Kashmir",
+    "Karnataka",
+    "Kerala",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Odisha",
+    "Punjab",
+    "Rajasthan",
+    "Tamil Nadu",
+    "Telangana",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal"
+  ],
+  "bengaluru_count": 22,
+  "borewells_count": 11,
+  "stations": [
+    {
+      "id": "WB_JAKKASANDRA",
+      "name": "Jakkasandra Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_BELLANDUR",
+      "name": "Bellandur Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_KAIKONDRAHALLI",
+      "name": "Kaikondrahalli Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_SANAKAYANAHALLI",
+      "name": "Sankey Tank",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_ULSOOR",
+      "name": "Ulsoor Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_HEBBAL",
+      "name": "Hebbal Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_MADIWALA",
+      "name": "Madiwala Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_AGARA",
+      "name": "Agara Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_VARTHUR",
+      "name": "Varthur Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_PUTTENAHALLI",
+      "name": "Puttenahalli Lake (JP Nagar)",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_YELAHANKA",
+      "name": "Yelahanka Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_RACHENAHALLI",
+      "name": "Rachenahalli Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_NAGAVARA",
+      "name": "Nagavara Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_LALBAGH",
+      "name": "Lalbagh Lake",
+      "water_body_type": "lake",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_HESARAGHATTA",
+      "name": "Hesaraghatta Reservoir",
+      "water_body_type": "reservoir",
+      "state": "Karnataka",
+      "district": "Bengaluru Rural"
+    },
+    {
+      "id": "WB_VRISHABHAVATHI",
+      "name": "Vrishabhavathi River (Kengeri)",
+      "water_body_type": "river",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_ARKAVATHI_TG",
+      "name": "Arkavathi River (TG Halli)",
+      "water_body_type": "river",
+      "state": "Karnataka",
+      "district": "Ramanagara"
+    },
+    {
+      "id": "BW_JAKKASANDRA",
+      "name": "Jakkasandra Community Borewell",
+      "water_body_type": "borewell",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "BW_BELLANDUR",
+      "name": "Bellandur Deep Borewell #2",
+      "water_body_type": "borewell",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "BW_WHITEFIELD",
+      "name": "Whitefield Industrial Borewell",
+      "water_body_type": "borewell",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "BW_YELAHANKA",
+      "name": "Yelahanka North Borewell",
+      "water_body_type": "borewell",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "BW_PEENYA",
+      "name": "Peenya Industrial Borewell",
+      "water_body_type": "borewell",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "BW_ECITY",
+      "name": "Electronic City Borewell",
+      "water_body_type": "borewell",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban"
+    },
+    {
+      "id": "WB_CAUVERY_KRS",
+      "name": "Cauvery at KRS Dam (Mandya)",
+      "water_body_type": "reservoir",
+      "state": "Karnataka",
+      "district": "Mandya"
+    },
+    {
+      "id": "WB_TUNGABHADRA",
+      "name": "Tungabhadra at Hospet",
+      "water_body_type": "river",
+      "state": "Karnataka",
+      "district": "Vijayanagara"
+    },
+    {
+      "id": "WB_YAMUNA_OKHLA",
+      "name": "Yamuna at Delhi (Okhla)",
+      "water_body_type": "river",
+      "state": "Delhi",
+      "district": "South Delhi"
+    },
+    {
+      "id": "WB_YAMUNA_WAZIRABAD",
+      "name": "Yamuna at Wazirabad (Delhi)",
+      "water_body_type": "river",
+      "state": "Delhi",
+      "district": "North Delhi"
+    },
+    {
+      "id": "BW_DWARKA_DELHI",
+      "name": "Dwarka Sector 12 Borewell",
+      "water_body_type": "borewell",
+      "state": "Delhi",
+      "district": "South West Delhi"
+    },
+    {
+      "id": "WB_GANGA_HARIDWAR",
+      "name": "Ganga at Haridwar",
+      "water_body_type": "river",
+      "state": "Uttarakhand",
+      "district": "Haridwar"
+    },
+    {
+      "id": "WB_NAINI_LAKE",
+      "name": "Naini Lake (Nainital)",
+      "water_body_type": "lake",
+      "state": "Uttarakhand",
+      "district": "Nainital"
+    },
+    {
+      "id": "WB_DAL_LAKE",
+      "name": "Dal Lake (Srinagar)",
+      "water_body_type": "lake",
+      "state": "Jammu and Kashmir",
+      "district": "Srinagar"
+    },
+    {
+      "id": "WB_GANGA_KANPUR",
+      "name": "Ganga at Kanpur (Jajmau)",
+      "water_body_type": "river",
+      "state": "Uttar Pradesh",
+      "district": "Kanpur Nagar"
+    },
+    {
+      "id": "WB_GANGA_VARANASI",
+      "name": "Ganga at Varanasi",
+      "water_body_type": "river",
+      "state": "Uttar Pradesh",
+      "district": "Varanasi"
+    },
+    {
+      "id": "WB_GOMTI_LUCKNOW",
+      "name": "Gomti at Lucknow",
+      "water_body_type": "river",
+      "state": "Uttar Pradesh",
+      "district": "Lucknow"
+    },
+    {
+      "id": "BW_KANPUR_JAJMAU",
+      "name": "Jajmau Aquifer Borewell",
+      "water_body_type": "borewell",
+      "state": "Uttar Pradesh",
+      "district": "Kanpur Nagar"
+    },
+    {
+      "id": "WB_SUTLEJ_LUDHIANA",
+      "name": "Sutlej at Ludhiana (Buddha Nallah)",
+      "water_body_type": "river",
+      "state": "Punjab",
+      "district": "Ludhiana"
+    },
+    {
+      "id": "WB_PICHOLA",
+      "name": "Lake Pichola (Udaipur)",
+      "water_body_type": "lake",
+      "state": "Rajasthan",
+      "district": "Udaipur"
+    },
+    {
+      "id": "BW_JAIPUR_SANGANER",
+      "name": "Sanganer Borewell (Jaipur)",
+      "water_body_type": "borewell",
+      "state": "Rajasthan",
+      "district": "Jaipur"
+    },
+    {
+      "id": "WB_POWAI_MUMBAI",
+      "name": "Powai Lake (Mumbai)",
+      "water_body_type": "lake",
+      "state": "Maharashtra",
+      "district": "Mumbai Suburban"
+    },
+    {
+      "id": "WB_MITHI_MUMBAI",
+      "name": "Mithi River (Mumbai)",
+      "water_body_type": "river",
+      "state": "Maharashtra",
+      "district": "Mumbai"
+    },
+    {
+      "id": "WB_GODAVARI_NASHIK",
+      "name": "Godavari at Nashik",
+      "water_body_type": "river",
+      "state": "Maharashtra",
+      "district": "Nashik"
+    },
+    {
+      "id": "WB_MULAMUTHA_PUNE",
+      "name": "Mula-Mutha River (Pune)",
+      "water_body_type": "river",
+      "state": "Maharashtra",
+      "district": "Pune"
+    },
+    {
+      "id": "WB_SABARMATI_AHM",
+      "name": "Sabarmati at Ahmedabad",
+      "water_body_type": "river",
+      "state": "Gujarat",
+      "district": "Ahmedabad"
+    },
+    {
+      "id": "WB_NARMADA_BHARUCH",
+      "name": "Narmada at Bharuch",
+      "water_body_type": "river",
+      "state": "Gujarat",
+      "district": "Bharuch"
+    },
+    {
+      "id": "WB_BHOJTAL_BHOPAL",
+      "name": "Upper Lake / Bhojtal (Bhopal)",
+      "water_body_type": "lake",
+      "state": "Madhya Pradesh",
+      "district": "Bhopal"
+    },
+    {
+      "id": "WB_NARMADA_JABALPUR",
+      "name": "Narmada at Jabalpur (Bhedaghat)",
+      "water_body_type": "river",
+      "state": "Madhya Pradesh",
+      "district": "Jabalpur"
+    },
+    {
+      "id": "WB_HUSSAIN_SAGAR",
+      "name": "Hussain Sagar (Hyderabad)",
+      "water_body_type": "lake",
+      "state": "Telangana",
+      "district": "Hyderabad"
+    },
+    {
+      "id": "WB_MUSI_HYD",
+      "name": "Musi River (Hyderabad)",
+      "water_body_type": "river",
+      "state": "Telangana",
+      "district": "Hyderabad"
+    },
+    {
+      "id": "BW_PATANCHERU",
+      "name": "Patancheru Borewell (Hyderabad)",
+      "water_body_type": "borewell",
+      "state": "Telangana",
+      "district": "Sangareddy"
+    },
+    {
+      "id": "WB_KRISHNA_VJW",
+      "name": "Krishna at Vijayawada",
+      "water_body_type": "river",
+      "state": "Andhra Pradesh",
+      "district": "NTR"
+    },
+    {
+      "id": "WB_ADYAR_CHENNAI",
+      "name": "Adyar River (Chennai)",
+      "water_body_type": "river",
+      "state": "Tamil Nadu",
+      "district": "Chennai"
+    },
+    {
+      "id": "WB_CHEMBARAMBAKKAM",
+      "name": "Chembarambakkam Reservoir",
+      "water_body_type": "reservoir",
+      "state": "Tamil Nadu",
+      "district": "Kanchipuram"
+    },
+    {
+      "id": "WB_CAUVERY_ERODE",
+      "name": "Cauvery at Erode",
+      "water_body_type": "river",
+      "state": "Tamil Nadu",
+      "district": "Erode"
+    },
+    {
+      "id": "WB_VEMBANAD",
+      "name": "Vembanad Lake (Kochi)",
+      "water_body_type": "lake",
+      "state": "Kerala",
+      "district": "Alappuzha"
+    },
+    {
+      "id": "WB_PERIYAR_ELOOR",
+      "name": "Periyar River (Eloor)",
+      "water_body_type": "river",
+      "state": "Kerala",
+      "district": "Ernakulam"
+    },
+    {
+      "id": "WB_CHILIKA",
+      "name": "Chilika Lake (Odisha)",
+      "water_body_type": "lake",
+      "state": "Odisha",
+      "district": "Puri"
+    },
+    {
+      "id": "WB_MAHANADI_CUTTACK",
+      "name": "Mahanadi at Cuttack",
+      "water_body_type": "river",
+      "state": "Odisha",
+      "district": "Cuttack"
+    },
+    {
+      "id": "WB_HOOGHLY_KOLKATA",
+      "name": "Hooghly at Kolkata",
+      "water_body_type": "river",
+      "state": "West Bengal",
+      "district": "Kolkata"
+    },
+    {
+      "id": "BW_NADIA_ARSENIC",
+      "name": "Nadia Aquifer Borewell",
+      "water_body_type": "borewell",
+      "state": "West Bengal",
+      "district": "Nadia"
+    },
+    {
+      "id": "WB_BRAHMAPUTRA_GHY",
+      "name": "Brahmaputra at Guwahati",
+      "water_body_type": "river",
+      "state": "Assam",
+      "district": "Kamrup Metropolitan"
+    }
+  ],
+  "parameters": [
+    "ammonia",
+    "arsenic",
+    "bod",
+    "chloride",
+    "chlorophyll_a",
+    "cod",
+    "dissolved_oxygen",
+    "e_coli",
+    "fluoride",
+    "iron",
+    "manganese",
+    "nitrate",
+    "ph",
+    "phosphate",
+    "sulfate",
+    "tds",
+    "total_coliform",
+    "total_hardness",
+    "turbidity"
+  ],
+  "note": "Synthetic 7-year multi-station demo corpus calibrated to CPCB/KSPCB/CGWB profiles."
+}
