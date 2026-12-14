@@ -66,6 +66,14 @@ class PinReportService:
         self.internet_service = internet_service or InternetWaterService()
         self._corpus_cache: Dict[int, Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]] = {}
 
+    def warm_cache(self, years: int = 5) -> None:
+        """Pre-compute corpus reference benchmarks so initial pin requests respond immediately."""
+        if self.data_service.records_df is None or self.data_service.waterbodies_gdf is None:
+            return
+        cutoff = datetime.now() - timedelta(days=years * 365)
+        records_5yr = self.data_service.records_df[self.data_service.records_df["timestamp"] >= cutoff]
+        self._build_corpus_references(12.9716, 77.5946, records_5yr, years)
+
     def build_pin_report(
         self,
         lat: float,
@@ -392,9 +400,15 @@ class PinReportService:
             standards = settings.standards.drinking.model_dump()
             cached_refs = []
             cached_meta = []
+            grouped_wb = (
+                {wid: g for wid, g in records_5yr.groupby("waterbody_id", sort=False)}
+                if records_5yr is not None and not records_5yr.empty
+                else {}
+            )
+            empty_wb = records_5yr.iloc[0:0] if records_5yr is not None else pd.DataFrame()
             for _, row in self.data_service.waterbodies_gdf.iterrows():
                 wb_id = row["id"]
-                wb_df = records_5yr[records_5yr["waterbody_id"] == wb_id]
+                wb_df = grouped_wb.get(wb_id, empty_wb)
                 wb_type = str(row["water_body_type"])
 
                 wqi_val = None
@@ -404,14 +418,46 @@ class PinReportService:
                 key_means: Dict[str, float] = {}
 
                 if not wb_df.empty:
-                    means = wb_df.groupby("parameter")["value"].mean().to_dict()
+                    means = {str(k): float(v) for k, v in wb_df.groupby("parameter")["value"].mean().items()}
                     wqi_raw, _ = compute_wqi_arithmetic(means, standards)
                     wqi_val = round(float(wqi_raw), 1)
                     wqi_cat = get_wqi_category(wqi_val)
-                    verdict_res = self.data_service.get_usability_verdict(wb_id, years=years)
-                    verdict_str = verdict_res.verdict.value
-                    contam = self.data_service.get_contaminant_report(wb_id, years=years)
-                    worst = contam.worst_contaminants[:5]
+
+                    def _exceeds_cat(cat_std: Dict[str, Dict[str, Any]]) -> bool:
+                        for p_name, lim in cat_std.items():
+                            if p_name not in means:
+                                continue
+                            val = means[p_name]
+                            if lim.get("max") is not None and val > lim["max"]:
+                                return True
+                            if lim.get("min") is not None and val < lim["min"]:
+                                return True
+                        return False
+
+                    if not _exceeds_cat(standards):
+                        verdict_str = UsabilityVerdict.DRINKING.value
+                    elif not _exceeds_cat(settings.standards.bathing.model_dump()):
+                        verdict_str = UsabilityVerdict.BATHING.value
+                    elif not _exceeds_cat(settings.standards.irrigation.model_dump()):
+                        verdict_str = UsabilityVerdict.IRRIGATION.value
+                    elif not _exceeds_cat(settings.standards.fishing.model_dump()):
+                        verdict_str = UsabilityVerdict.FISHING.value
+                    else:
+                        verdict_str = UsabilityVerdict.NOT_USABLE.value
+
+                    exceed_ratios = []
+                    for p_name, val in means.items():
+                        std = standards.get(p_name)
+                        if not std:
+                            continue
+                        if std.get("max") is not None and val > std["max"]:
+                            denom = max(float(std["max"]), 1e-6)
+                            exceed_ratios.append((val / denom, p_name))
+                        elif std.get("min") is not None and std["min"] > 0 and val < std["min"]:
+                            exceed_ratios.append((std["min"] / max(val, 1e-6), p_name))
+                    exceed_ratios.sort(reverse=True)
+                    worst = [p_name for _, p_name in exceed_ratios[:5]]
+
                     for p in ["ph", "tds", "fluoride", "arsenic", "nitrate", "bod", "dissolved_oxygen", "total_coliform"]:
                         if p in means:
                             key_means[p] = round(float(means[p]), 3)
@@ -731,11 +777,17 @@ class PinReportService:
             f"</tr>"
             for r in report.reference_waterbodies
         )
-        contam_rows = "".join(
-            f"<tr><td>{p.parameter}</td><td>{p.mean:.3f} {p.unit}</td><td>{p.max:.3f}</td>"
-            f"<td>{p.limit if p.limit is not None else 'N/A'}</td><td>{(p.exceedance_rate*100):.1f}%</td>"
-            f"<td>{p.trend or 'stable'}</td></tr>"
-            for p in report.contaminant_report.parameters
+        all_details = sorted(
+            report.verdict.details.values(),
+            key=lambda p: (0 if p.status == ParameterStatus.EXCEEDS_LIMIT else 1, -p.exceedance_rate, p.parameter),
+        )
+        all_param_rows = "".join(
+            f"<tr><td><strong>{p.parameter}</strong></td><td>{p.mean:.3f} {p.unit}</td>"
+            f"<td>{p.min:.3f} &ndash; {p.max:.3f}</td>"
+            f"<td>{p.limit if p.limit is not None else 'N/A'} {p.unit if p.limit is not None else ''}</td>"
+            f"<td>{(p.exceedance_rate*100):.1f}%</td><td>{p.trend or 'stable'}</td>"
+            f"<td><strong>{'EXCEEDS LIMIT' if p.status == ParameterStatus.EXCEEDS_LIMIT else 'WITHIN LIMIT'}</strong></td></tr>"
+            for p in all_details
         )
         t = report.treatment
         treatment_html = (
@@ -756,14 +808,14 @@ th, td {{ border: 1px solid #ddd; padding: 8px; text-align: left; }} th {{ backg
 <div class="box">
   <strong>Pinned Location:</strong> {report.place_name} ({report.lat:.5f}, {report.lng:.5f})<br>
   <strong>Target Water Body / Borewell:</strong> {wb.name} ({wb.water_body_type.value}) — Match: {report.match_type}<br>
-  <strong>{report.years}-Year Usability Verdict:</strong> {report.verdict.verdict.value.upper()} ({report.verdict.confidence.value} confidence)<br>
+  <strong>{report.years}-Year Usability Verdict:</strong> {report.verdict.verdict.value.upper()} ({report.verdict.confidence.value} confidence) — {report.verdict.parameters_checked} parameters checked, {report.verdict.parameters_exceeding} exceeding<br>
   <strong>WQI ({report.years}-Yr):</strong> {report.wqi.wqi if report.wqi else 'N/A'} ({report.wqi.category if report.wqi else 'N/A'})<br>
   <strong>Summary:</strong> {report.verdict.plain_language}<br>
   <strong>Reference Sources:</strong> {', '.join(report.interpolation_sources) or 'Regional corpus'}
 </div>
-<h2>1. {report.years}-Year Contaminant Exceedances</h2>
-<table><thead><tr><th>Parameter</th><th>Mean</th><th>Max</th><th>Limit</th><th>Exceedance</th><th>Trend</th></tr></thead>
-<tbody>{contam_rows or '<tr><td colspan="6">No parameters exceed drinking water limits.</td></tr>'}</tbody></table>
+<h2>1. {report.years}-Year All Water Quality Parameters Checked ({len(all_details)})</h2>
+<table><thead><tr><th>Parameter</th><th>Mean</th><th>Min - Max</th><th>Drinking Limit</th><th>Exceedance</th><th>Trend</th><th>Status</th></tr></thead>
+<tbody>{all_param_rows or '<tr><td colspan="7">No parameter measurements available.</td></tr>'}</tbody></table>
 <h2>2. USEPA Health Risk & Treatment Design</h2>
 <p><strong>Adult Risk:</strong> {report.health.overall_risk_adult.upper()} (HI={report.health.cumulative_hq_adult:.3f}) |
 <strong>Child Risk:</strong> {report.health.overall_risk_child.upper()} (HI={report.health.cumulative_hq_child:.3f})</p>

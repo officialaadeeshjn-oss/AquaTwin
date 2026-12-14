@@ -15,6 +15,103 @@ class AquaTwinUI {
         this._initEventListeners();
         this._loadTheme();
         this._restoreState();
+        this._standards = null;
+        this._loadStandards();
+    }
+
+    async _loadStandards() {
+        try {
+            this._standards = await window.aquaTwinAPI?.getJudgmentStandards();
+        } catch (_) {
+            this._standards = null;
+        }
+    }
+
+    _getStandards() {
+        if (this._standards) return this._standards;
+        return {
+            drinking: {
+                ph: { min: 6.5, max: 8.5, unit: '' }, tds: { max: 500, unit: 'mg/L' },
+                turbidity: { max: 1, unit: 'NTU' }, fluoride: { max: 1.0, unit: 'mg/L' },
+                arsenic: { max: 0.01, unit: 'mg/L' }, nitrate: { max: 45, unit: 'mg/L' },
+                iron: { max: 0.3, unit: 'mg/L' }, manganese: { max: 0.1, unit: 'mg/L' },
+                total_hardness: { max: 200, unit: 'mg/L' }, chloride: { max: 250, unit: 'mg/L' },
+                sulfate: { max: 200, unit: 'mg/L' }, total_coliform: { max: 0, unit: 'MPN/100ml' },
+                e_coli: { max: 0, unit: 'MPN/100ml' }, lead: { max: 0.01, unit: 'mg/L' },
+                cadmium: { max: 0.003, unit: 'mg/L' }, chromium: { max: 0.05, unit: 'mg/L' },
+                mercury: { max: 0.001, unit: 'mg/L' }, ammonia: { max: 0.5, unit: 'mg/L' },
+                phosphate: { max: 0.1, unit: 'mg/L' }, dissolved_oxygen: { min: 5, unit: 'mg/L' },
+                bod: { max: 5, unit: 'mg/L' }, cod: { max: 10, unit: 'mg/L' },
+            },
+            bathing: {
+                ph: { min: 6.5, max: 8.5 }, bod: { max: 3 }, dissolved_oxygen: { min: 5 },
+                fecal_coliform: { max: 500 }, total_coliform: { max: 5000 },
+            },
+            irrigation: {
+                ph: { min: 6.0, max: 8.5 }, ec: { max: 2250 }, chloride: { max: 600 },
+                sulfate: { max: 1000 }, nitrate: { max: 100 }, fluoride: { max: 1.0 },
+            },
+            fishing: {
+                ph: { min: 6.5, max: 8.5 }, dissolved_oxygen: { min: 4 }, bod: { max: 6 }, ammonia: { max: 1.0 },
+            },
+        };
+    }
+
+    _formatStdCell(stdObj) {
+        if (!stdObj) return '—';
+        if (stdObj.min != null && stdObj.max != null) return `${stdObj.min}-${stdObj.max}`;
+        if (stdObj.max != null) return `&le; ${stdObj.max}`;
+        if (stdObj.min != null) return `&ge; ${stdObj.min}`;
+        return '—';
+    }
+
+    _getOrderedAllParameters(detailsMap = {}, contamList = []) {
+        const merged = new Map();
+        Object.entries(detailsMap || {}).forEach(([k, v]) => merged.set(k, v));
+        (contamList || []).forEach(c => {
+            if (!merged.has(c.parameter)) merged.set(c.parameter, c);
+        });
+        return Array.from(merged.values()).sort((a, b) => {
+            const aEx = a.status === 'exceeds_limit' ? 0 : 1;
+            const bEx = b.status === 'exceeds_limit' ? 0 : 1;
+            if (aEx !== bEx) return aEx - bEx;
+            return (b.exceedance_rate || 0) - (a.exceedance_rate || 0) || a.parameter.localeCompare(b.parameter);
+        });
+    }
+
+    _buildAllParameterRows(paramsList = [], filter = 'all') {
+        const stds = this._getStandards();
+        const filtered = paramsList.filter(p => {
+            if (filter === 'exceeding') return p.status === 'exceeds_limit';
+            if (filter === 'safe') return p.status !== 'exceeds_limit';
+            return true;
+        });
+        if (!filtered.length) {
+            return '<tr><td colspan="10">No parameters match this filter.</td></tr>';
+        }
+        return filtered.map(p => {
+            const name = p.parameter;
+            const unit = p.unit ? ` ${p.unit}` : '';
+            const isExceed = p.status === 'exceeds_limit';
+            const dLim = stds.drinking?.[name];
+            const bLim = stds.bathing?.[name];
+            const iLim = stds.irrigation?.[name];
+            const fLim = stds.fishing?.[name];
+            return `
+                <tr>
+                    <td><strong>${name}</strong></td>
+                    <td>${p.mean != null ? p.mean.toFixed(3) : 'N/A'}${unit}</td>
+                    <td>${p.min != null && p.max != null ? `${p.min.toFixed(2)} – ${p.max.toFixed(2)}` : 'N/A'}</td>
+                    <td>${this._formatStdCell(dLim)}</td>
+                    <td>${this._formatStdCell(bLim)}</td>
+                    <td>${this._formatStdCell(iLim)}</td>
+                    <td>${this._formatStdCell(fLim)}</td>
+                    <td class="${isExceed ? 'exceed' : 'within'}">${((p.exceedance_rate || 0) * 100).toFixed(0)}% (${p.exceedance_count ?? 0}/${p.count ?? 0})</td>
+                    <td>${p.trend || 'stable'}</td>
+                    <td><span class="badge ${isExceed ? 'badge-estimated' : 'badge-measured'}">${isExceed ? 'EXCEEDS' : 'WITHIN LIMIT'}</span></td>
+                </tr>
+            `;
+        }).join('');
     }
     
     _initElements() {
@@ -661,12 +758,17 @@ class AquaTwinUI {
             const report = await window.aquaTwinAPI.getPinReport(lat, lng, 5, options);
             this._latestPinReport = report;
             this._latestPinOptions = options;
-            window.aquaTwinMap?.showPinDiscoveries(report.internet_waterbodies, report.internet_borewells);
+            window.aquaTwinMap?.showPinDiscoveries(report.internet_waterbodies || [], report.internet_borewells || []);
             this._renderPinReport(report);
             this._switchTab('pin-summary');
         } catch (err) {
             console.error('Pin report failed:', err);
-            this.sheetContent.innerHTML = `<div class="error-state">Failed to build pin report: ${err.message}</div>`;
+            this.sheetContent.innerHTML = `
+                <div class="error-state" style="padding:16px;">
+                    <p><strong>Failed to load pinned location report:</strong> ${err.message}</p>
+                    <button class="btn btn-primary btn-sm" onclick="window.ui.showPinReport(${lat}, ${lng})">Retry Pin Analysis</button>
+                </div>
+            `;
         }
     }
 
@@ -674,6 +776,7 @@ class AquaTwinUI {
         const wb = report.target_waterbody;
         const typeConfig = window.AQUATWIN_CONFIG?.WATER_BODY_TYPE?.[wb.water_body_type] || {};
         const verdictConfig = window.AQUATWIN_CONFIG?.VERDICT?.[report.verdict?.verdict] || {};
+        const allParams = this._getOrderedAllParameters(report.verdict?.details, report.contaminant_report?.parameters);
 
         this.sheetContent.innerHTML = `
             <div class="waterbody-details">
@@ -693,15 +796,15 @@ class AquaTwinUI {
 
                 <div class="tabs" role="tablist">
                     <button class="tab-btn active" data-tab="pin-summary" role="tab">Summary</button>
+                    <button class="tab-btn" data-tab="pin-contam" role="tab">Water Parameters (${allParams.length})</button>
                     <button class="tab-btn" data-tab="pin-reference" role="tab">All Water & Borewells (${report.reference_waterbodies.length})</button>
-                    <button class="tab-btn" data-tab="pin-contam" role="tab">5-Yr Contaminants & Geochem</button>
                     <button class="tab-btn" data-tab="pin-health" role="tab">Health & Treatment</button>
                     <button class="tab-btn" data-tab="pin-internet" role="tab">Internet Sources</button>
                 </div>
 
                 ${this._renderPinSummaryTab(report)}
-                ${this._renderPinReferenceTab(report)}
                 ${this._renderPinContamGeochemTab(report)}
+                ${this._renderPinReferenceTab(report)}
                 ${this._renderPinHealthTreatmentTab(report)}
                 ${this._renderPinInternetTab(report)}
             </div>
@@ -714,6 +817,7 @@ class AquaTwinUI {
 
     _renderPinSummaryTab(report) {
         const wb = report.target_waterbody;
+        const verdictConfig = window.AQUATWIN_CONFIG?.VERDICT?.[report.verdict?.verdict] || {};
         const previewUrl = window.aquaTwinAPI.getPinReportPreviewUrl(report.lat, report.lng, report.years, this._latestPinOptions || {});
         const downloadUrl = window.aquaTwinAPI.getPinReportDownloadUrl(report.lat, report.lng, report.years, this._latestPinOptions || {});
         const isBorewell = wb.water_body_type === 'borewell' || wb.water_body_type === 'groundwater';
@@ -723,11 +827,18 @@ class AquaTwinUI {
                 <p style="font-size:0.85em;margin-bottom:8px;"><strong>Location:</strong> ${report.place_name} (${report.lat.toFixed(5)}, ${report.lng.toFixed(5)})</p>
                 <div class="meta-grid">
                     <div class="meta-item"><strong>${report.years}-Yr WQI</strong><span>${report.wqi?.wqi ?? 'N/A'} (${report.wqi?.category ?? 'N/A'})</span></div>
+                    <div class="meta-item"><strong>Params Judged</strong><span>${report.verdict?.parameters_checked ?? 0} checked (${report.verdict?.parameters_exceeding ?? 0} exceeding)</span></div>
                     <div class="meta-item"><strong>Corpus Refs</strong><span>${report.reference_summary.total_corpus_stations || 0} (${report.reference_summary.borewells_count || 0} borewells)</span></div>
                     <div class="meta-item"><strong>Internet Found</strong><span>${report.reference_summary.internet_waterbodies_count || 0} water, ${report.reference_summary.internet_borewells_count || 0} borewells</span></div>
                     <div class="meta-item"><strong>5-Yr Climate</strong><span>${report.climate_5yr?.mean_temperature_c != null ? `${report.climate_5yr.mean_temperature_c}°C, ${report.climate_5yr.annual_rainfall_mm} mm/yr` : 'Offline / N/A'}</span></div>
                 </div>
                 <p class="plain-language">${report.verdict?.plain_language || ''}</p>
+                ${report.verdict?.reasons?.length ? `
+                    <div class="key-finding" style="border-left-color:var(--danger,#dc3545);">
+                        <strong>Why Judged ${verdictConfig.label || report.verdict.verdict}:</strong><br>
+                        ${report.verdict.reasons.slice(0, 4).join(' · ')}
+                    </div>
+                ` : ''}
                 ${report.interpolation_sources?.length ? `
                     <div class="key-finding"><strong>Data / Interpolation Basis:</strong><br>${report.interpolation_sources.join(' · ')}</div>
                 ` : ''}
@@ -735,7 +846,8 @@ class AquaTwinUI {
                     <p style="font-size:0.82em;color:var(--gray-700);"><strong>Sentinel-2 (${report.years} yr, ${report.satellite_summary.observations} obs):</strong> NDWI ${report.satellite_summary.mean_ndwi}, Turbidity ~${report.satellite_summary.mean_turbidity_ntu} NTU, Chl-a ~${report.satellite_summary.mean_chlorophyll_ugl} µg/L</p>
                 ` : ''}
                 <div class="sheet-actions">
-                    <a class="btn btn-primary" href="${downloadUrl}" target="_blank" download>📄 Download 5-Yr PDF Report</a>
+                    <button class="btn btn-primary" onclick="window.ui._switchTab('pin-contam')">🔬 View All Judged Parameters (${Object.keys(report.verdict?.details || {}).length})</button>
+                    <a class="btn btn-secondary" href="${downloadUrl}" target="_blank" download>📄 Download 5-Yr PDF</a>
                     <a class="btn btn-secondary" href="${previewUrl}" target="_blank">👁️ Preview Full HTML</a>
                     <button class="btn btn-secondary" onclick="window.ui.showPinReport(${report.lat}, ${report.lng}, { preferType: '${isBorewell ? 'lake' : 'borewell'}' })">
                         ${isBorewell ? '🏞️ Switch to Surface Water' : '🚰 Analyze as Borewell'}
@@ -808,44 +920,79 @@ class AquaTwinUI {
         }
     }
 
+    filterPinParametersTable(filter) {
+        const tbody = document.querySelector('#pin-params-table tbody');
+        if (tbody && this._latestPinReport) {
+            const allParams = this._getOrderedAllParameters(
+                this._latestPinReport.verdict?.details,
+                this._latestPinReport.contaminant_report?.parameters
+            );
+            tbody.innerHTML = this._buildAllParameterRows(allParams, filter);
+        }
+    }
+
+    filterStationParametersTable(filter) {
+        const tbody = document.querySelector('#station-params-table tbody');
+        if (tbody && this._latestDetailsData) {
+            const allParams = this._getOrderedAllParameters(
+                this._latestDetailsData.verdict?.details,
+                this._latestDetailsData.contaminants?.parameters
+            );
+            tbody.innerHTML = this._buildAllParameterRows(allParams, filter);
+        }
+    }
+
     _renderPinContamGeochemTab(report) {
-        const params = report.contaminant_report?.parameters || [];
+        const allParams = this._getOrderedAllParameters(report.verdict?.details, report.contaminant_report?.parameters);
+        const exceedingCount = allParams.filter(p => p.status === 'exceeds_limit').length;
+        const safeCount = allParams.length - exceedingCount;
         const geochem = report.geochem;
         return `
             <div class="tab-panel" id="tab-pin-contam">
-                <h4>${report.years}-Year Contaminant Exceedances (${params.length})</h4>
-                ${params.length ? `
-                    <table class="data-table">
-                        <thead><tr><th>Param</th><th>Mean</th><th>Max</th><th>Limit</th><th>Exceed</th><th>Trend</th></tr></thead>
+                <h4>${report.years}-Year Water Parameters & Judgment Standards (${allParams.length} Evaluated)</h4>
+                <div class="summary-cards">
+                    <div class="summary-card"><strong>${allParams.length}</strong> Checked</div>
+                    <div class="summary-card"><strong>${exceedingCount}</strong> Exceeding</div>
+                    <div class="summary-card"><strong>${safeCount}</strong> Within Limit</div>
+                </div>
+                <div class="key-finding" style="font-size:0.82em;margin-bottom:8px;">
+                    <strong>How AquaTwin Judges Water:</strong> Evaluates all physicochemical, heavy metal & microbiological indicators across the 5-tier hierarchy:
+                    <strong>Drinking</strong> (BIS IS 10500) &rarr; <strong>Bathing</strong> (CPCB Class B) &rarr; <strong>Irrigation</strong> &rarr; <strong>Fishing</strong> &rarr; <strong>Not Usable</strong>.
+                </div>
+                <div class="treatment-controls">
+                    <select class="form-select" onchange="window.ui.filterPinParametersTable(this.value)">
+                        <option value="all">All Judged Parameters (${allParams.length})</option>
+                        <option value="exceeding">Exceeding Limits Only (${exceedingCount})</option>
+                        <option value="safe">Within Safe Limit Only (${safeCount})</option>
+                    </select>
+                </div>
+                <div class="table-container">
+                    <table class="data-table" id="pin-params-table">
+                        <thead><tr><th>Parameter</th><th>5-Yr Mean</th><th>Min &ndash; Max</th><th>Drinking</th><th>Bathing</th><th>Irrigation</th><th>Fishing</th><th>Exceed</th><th>Trend</th><th>Status</th></tr></thead>
                         <tbody>
-                            ${params.map(p => `
-                                <tr>
-                                    <td><strong>${p.parameter}</strong></td>
-                                    <td>${p.mean.toFixed(2)} ${p.unit}</td>
-                                    <td>${p.max.toFixed(2)}</td>
-                                    <td>${p.limit ?? 'N/A'}</td>
-                                    <td class="exceed">${(p.exceedance_rate * 100).toFixed(0)}%</td>
-                                    <td>${p.trend || 'stable'}</td>
-                                </tr>
-                            `).join('')}
+                            ${this._buildAllParameterRows(allParams, 'all')}
                         </tbody>
                     </table>
-                ` : '<p class="within">No drinking-limit exceedances in 5-year window.</p>'}
-                <h4>Geochemical Speciation & Findings</h4>
+                </div>
+                <h4 style="margin-top:12px;">Geochemical Speciation & Findings</h4>
                 ${(geochem?.key_findings || []).map(f => `<div class="key-finding">${f}</div>`).join('') || '<p>No geochemical findings.</p>'}
             </div>
         `;
     }
 
     _renderPinHealthTreatmentTab(report) {
-        const h = report.health;
+        const h = report.health || {};
         const t = report.treatment;
+        const adultRisk = (h.overall_risk_adult || 'unknown').toUpperCase();
+        const childRisk = (h.overall_risk_child || 'unknown').toUpperCase();
+        const adultHi = h.cumulative_hq_adult != null ? h.cumulative_hq_adult.toFixed(3) : 'N/A';
+        const childHi = h.cumulative_hq_child != null ? h.cumulative_hq_child.toFixed(3) : 'N/A';
         return `
             <div class="tab-panel" id="tab-pin-health">
                 <h4>USEPA Health Risk (${report.years}-Yr Basis)</h4>
                 <div class="summary-cards">
-                    <div class="summary-card"><strong>${h.overall_risk_adult.toUpperCase()}</strong> Adult HI: ${h.cumulative_hq_adult.toFixed(3)}</div>
-                    <div class="summary-card"><strong>${h.overall_risk_child.toUpperCase()}</strong> Child HI: ${h.cumulative_hq_child.toFixed(3)}</div>
+                    <div class="summary-card"><strong>${adultRisk}</strong> Adult HI: ${adultHi}</div>
+                    <div class="summary-card"><strong>${childRisk}</strong> Child HI: ${childHi}</div>
                 </div>
                 ${h.priority_contaminants?.length ? `<p><strong>Priority Risk Contaminants:</strong> ${h.priority_contaminants.join(', ')}</p>` : ''}
                 <h4>Recommended Treatment Design</h4>
@@ -879,6 +1026,12 @@ class AquaTwinUI {
     // ==================== Waterbody Details ====================
     
     async showWaterbodyDetails(waterbody) {
+        if (!waterbody?.id) return;
+        if (this._loadingWaterbodyId === waterbody.id) return;
+        this._loadingWaterbodyId = waterbody.id;
+        this._detailsRequestSeq = (this._detailsRequestSeq || 0) + 1;
+        const reqSeq = this._detailsRequestSeq;
+
         this.currentWaterbody = waterbody;
         this.openSheet('half');
         
@@ -890,12 +1043,11 @@ class AquaTwinUI {
                 console.warn('Partial endpoint failure:', err.message);
                 return null;
             });
-            // Fetch all data in parallel with graceful degradation
+            // Fetch fast diagnostic endpoints first so Overview, WQI & all parameters appear immediately
             const [
                 verdict,
                 contaminants,
                 geochem,
-                forecast,
                 health,
                 bloom,
                 anomalies,
@@ -907,7 +1059,6 @@ class AquaTwinUI {
                 safe(window.aquaTwinAPI.getUsabilityVerdict(waterbody.id)),
                 safe(window.aquaTwinAPI.getContaminantReport(waterbody.id)),
                 safe(window.aquaTwinAPI.getGeochemicalExplanation(waterbody.id)),
-                safe(window.aquaTwinAPI.getForecast(waterbody.id, { parameters: 'ph,bod,nitrate,fluoride,dissolved_oxygen,turbidity', horizon_months: 12 })),
                 safe(window.aquaTwinAPI.getHealthRisk(waterbody.id)),
                 safe(window.aquaTwinAPI.getBloomRisk(waterbody.id)),
                 safe(window.aquaTwinAPI.getAnomalies(waterbody.id)),
@@ -917,17 +1068,21 @@ class AquaTwinUI {
                 safe(window.aquaTwinAPI.getWhatIfScenarios()),
             ]);
 
+            if (reqSeq !== this._detailsRequestSeq) return;
+
             const defaultContam = contaminants?.worst_contaminants?.find(c =>
                 ['fluoride', 'arsenate', 'arsenite', 'nitrate', 'lead', 'cadmium'].includes(c)
             ) || 'fluoride';
             const treatment = await safe(window.aquaTwinAPI.designTreatment(waterbody.id, defaultContam));
+
+            if (reqSeq !== this._detailsRequestSeq) return;
 
             this._latestDetailsData = {
                 waterbody,
                 verdict,
                 contaminants,
                 geochem,
-                forecast,
+                forecast: null,
                 treatment,
                 health,
                 bloom,
@@ -938,25 +1093,48 @@ class AquaTwinUI {
                 scenarios,
             };
             this._renderWaterbodyDetails(this._latestDetailsData);
-            
-            // Update tabs & render initial charts
             this._switchTab('overview');
+
+            // Load heavy SARIMA + XGBoost multi-parameter forecast in background
+            safe(window.aquaTwinAPI.getForecast(waterbody.id, {
+                parameters: 'ph,bod,nitrate,fluoride,dissolved_oxygen,turbidity',
+                horizon_months: 12,
+                timeoutMs: 60000,
+            })).then(forecast => {
+                if (reqSeq !== this._detailsRequestSeq || !forecast?.length) return;
+                this._latestDetailsData.forecast = forecast;
+                const fcTab = document.getElementById('tab-forecast');
+                if (fcTab) {
+                    const tmp = document.createElement('div');
+                    tmp.innerHTML = this._renderForecastTab(forecast);
+                    const newTab = tmp.firstElementChild;
+                    if (fcTab.classList.contains('active')) newTab.classList.add('active');
+                    fcTab.replaceWith(newTab);
+                    this.tabPanels = document.querySelectorAll('.tab-panel');
+                    this._renderForecastPayload(forecast[0]);
+                }
+            });
             
         } catch (err) {
             console.error('Failed to load waterbody details:', err);
             this.sheetContent.innerHTML = `<div class="error-state">Failed to load details: ${err.message}</div>`;
+        } finally {
+            if (this._loadingWaterbodyId === waterbody.id) {
+                this._loadingWaterbodyId = null;
+            }
         }
     }
     
     _renderWaterbodyDetails(data) {
         const { waterbody, verdict, contaminants, geochem, forecast, treatment, health, bloom, anomalies, sources, wqi, ranking, scenarios } = data;
+        const allParamsCount = this._getOrderedAllParameters(verdict?.details, contaminants?.parameters).length;
         
         this.sheetContent.innerHTML = `
             <div class="waterbody-details">
                 <div class="tabs" role="tablist">
                     <button class="tab-btn active" data-tab="overview" role="tab">Overview</button>
                     <button class="tab-btn" data-tab="verdict" role="tab">Verdict</button>
-                    <button class="tab-btn" data-tab="contaminants" role="tab">Contaminants</button>
+                    <button class="tab-btn" data-tab="contaminants" role="tab">All Parameters (${allParamsCount})</button>
                     <button class="tab-btn" data-tab="geochem" role="tab">Geochem</button>
                     <button class="tab-btn" data-tab="forecast" role="tab">Forecast</button>
                     <button class="tab-btn" data-tab="treatment" role="tab">Treatment</button>
@@ -969,7 +1147,7 @@ class AquaTwinUI {
                 </div>
                 ${this._renderOverviewTab(waterbody, verdict, wqi)}
                 ${this._renderVerdictTab(verdict)}
-                ${this._renderContaminantsTab(contaminants)}
+                ${this._renderContaminantsTab(contaminants, verdict)}
                 ${this._renderGeochemTab(geochem)}
                 ${this._renderForecastTab(forecast)}
                 ${this._renderTreatmentTab(treatment, waterbody.id)}
@@ -1093,36 +1271,41 @@ class AquaTwinUI {
         `;
     }
     
-    _renderContaminantsTab(contaminants) {
-        if (!contaminants?.parameters?.length) {
-            return '<div class="tab-panel" id="tab-contaminants"><p class="success">No contaminant exceedances detected</p></div>';
+    _renderContaminantsTab(contaminants, verdict = null) {
+        const allParams = this._getOrderedAllParameters(verdict?.details, contaminants?.parameters);
+        if (!allParams.length) {
+            return '<div class="tab-panel" id="tab-contaminants"><p class="placeholder">No water parameter measurements available for this station.</p></div>';
         }
-        
+        const exceedingCount = allParams.filter(p => p.status === 'exceeds_limit').length;
+        const safeCount = allParams.length - exceedingCount;
+        const worstList = contaminants?.worst_contaminants || [];
+
         return `
             <div class="tab-panel" id="tab-contaminants">
                 <div class="summary-cards">
-                    <div class="summary-card"><strong>${contaminants.period_years}</strong> Years</div>
-                    <div class="summary-card"><strong>${contaminants.parameters.length}</strong> Exceeding</div>
-                    <div class="summary-card"><strong>${contaminants.worst_contaminants.join(', ')}</strong> Worst</div>
+                    <div class="summary-card"><strong>${allParams.length}</strong> Checked</div>
+                    <div class="summary-card"><strong>${exceedingCount}</strong> Exceeding</div>
+                    <div class="summary-card"><strong>${safeCount}</strong> Within Limit</div>
+                    <div class="summary-card"><strong>${worstList.slice(0, 3).join(', ') || 'None'}</strong> Worst</div>
                 </div>
-                <table class="data-table">
-                    <thead><tr><th>Parameter</th><th>Unit</th><th>Mean</th><th>Max</th><th>Limit</th><th>Exceedances</th><th>Rate</th><th>Confidence</th><th>Tier</th></tr></thead>
-                    <tbody>
-                        ${contaminants.parameters.map(p => `
-                            <tr>
-                                <td><strong>${p.parameter}</strong></td>
-                                <td>${p.unit}</td>
-                                <td>${p.mean.toFixed(2)}</td>
-                                <td>${p.max.toFixed(2)}</td>
-                                <td>${p.limit ? p.limit + ' ' + p.unit : 'N/A'}</td>
-                                <td>${p.exceedance_count}/${p.count}</td>
-                                <td class="exceed">${(p.exceedance_rate * 100).toFixed(1)}%</td>
-                                <td>${(p.confidence * 100).toFixed(0)}%</td>
-                                <td><span class="badge badge-${p.tier}">${p.tier}</span></td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table>
+                <div class="key-finding" style="font-size:0.82em;margin-bottom:8px;">
+                    <strong>Judgment Standards Used:</strong> Drinking (BIS IS 10500 / WHO), Bathing (CPCB Class B), Irrigation &amp; Fishing thresholds.
+                </div>
+                <div class="treatment-controls">
+                    <select class="form-select" onchange="window.ui.filterStationParametersTable(this.value)">
+                        <option value="all">All Judged Parameters (${allParams.length})</option>
+                        <option value="exceeding">Exceeding Limits Only (${exceedingCount})</option>
+                        <option value="safe">Within Safe Limit Only (${safeCount})</option>
+                    </select>
+                </div>
+                <div class="table-container">
+                    <table class="data-table" id="station-params-table">
+                        <thead><tr><th>Parameter</th><th>Mean</th><th>Min &ndash; Max</th><th>Drinking</th><th>Bathing</th><th>Irrigation</th><th>Fishing</th><th>Exceed</th><th>Trend</th><th>Status</th></tr></thead>
+                        <tbody>
+                            ${this._buildAllParameterRows(allParams, 'all')}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         `;
     }
@@ -1175,6 +1358,7 @@ class AquaTwinUI {
     }
     
     _renderForecastTab(forecast) {
+        if (forecast === null) return '<div class="tab-panel" id="tab-forecast"><div class="loading-placeholder">Computing 12-month SARIMA + XGBoost forecast...</div></div>';
         if (!forecast?.length) return '<div class="tab-panel" id="tab-forecast"><p class="placeholder">No forecast data available</p></div>';
         
         return `

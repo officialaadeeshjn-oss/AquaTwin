@@ -257,6 +257,7 @@ class AquaTwinMap {
         
         // Click event
         marker.on('click', (e) => {
+            if (e?.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
             this.selectWaterbody(waterbody);
             this._updateURL({ wb: waterbody.id });
         });
@@ -374,6 +375,7 @@ class AquaTwinMap {
                 weight: 1.5,
                 fillOpacity: 0.85,
             }).bindPopup(`<strong>${wb.name}</strong><br>${wb.water_body_type} · ${wb.distance_km} km<br><small>${wb.source}</small>`);
+            m.on('click', (ev) => { if (ev?.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); });
             this.pinDiscoveryLayer.addLayer(m);
         });
         borewells.forEach(bw => {
@@ -385,6 +387,7 @@ class AquaTwinMap {
                 weight: 1.5,
                 fillOpacity: 0.85,
             }).bindPopup(`<strong>🚰 ${bw.name}</strong><br>Borewell · ${bw.distance_km} km<br><small>${bw.source}</small>`);
+            m.on('click', (ev) => { if (ev?.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); });
             this.pinDiscoveryLayer.addLayer(m);
         });
     }

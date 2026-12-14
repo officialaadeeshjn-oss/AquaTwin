@@ -22,18 +22,33 @@ class AquaTwinAPI {
             config.body = JSON.stringify(config.body);
         }
         
+        const controller = new AbortController();
+        const timeoutMs = options.timeoutMs || 25000;
+        const timerId = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const response = await fetch(url, config);
+            const response = await fetch(url, { ...config, signal: controller.signal });
             
             if (!response.ok) {
-                const error = await response.json().catch(() => ({ detail: response.statusText }));
-                throw new Error(error.detail || `HTTP ${response.status}`);
+                const text = await response.text().catch(() => '');
+                let detail = response.statusText || `HTTP ${response.status}`;
+                try {
+                    const errJson = JSON.parse(text);
+                    if (errJson?.detail) detail = errJson.detail;
+                } catch (_) {
+                    if (text && text.length < 200) detail = text;
+                }
+                throw new Error(detail);
             }
             
-            return response.json();
+            return await response.json();
         } catch (error) {
+            if (error.name === 'AbortError') {
+                throw new Error(`Request timed out (${Math.round(timeoutMs / 1000)}s) for ${endpoint}`);
+            }
             console.error(`API Error (${endpoint}):`, error);
             throw error;
+        } finally {
+            clearTimeout(timerId);
         }
     }
     
@@ -175,6 +190,10 @@ class AquaTwinAPI {
         return `${this.baseUrl}/reports/pin/download?${params.toString()}`;
     }
 
+    async getJudgmentStandards() {
+        return this.getCachedRequest('/analysis/standards');
+    }
+
     async getWQIDirectory(options = {}) {
         const params = new URLSearchParams({
             lat: (options.lat ?? 12.9716).toString(),
@@ -287,9 +306,15 @@ class AquaTwinAPI {
     // ==================== Utility Methods ====================
     
     async healthCheck() {
-        const response = await fetch('/health');
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json();
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+            const response = await fetch('/health', { signal: controller.signal });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.json();
+        } finally {
+            clearTimeout(timer);
+        }
     }
 }
 

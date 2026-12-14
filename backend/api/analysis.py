@@ -38,6 +38,13 @@ def get_pin_report_service(request: Request):
     return request.app.state.pin_report_service
 
 
+@router.get("/standards")
+async def get_judgment_standards():
+    """Return regulatory limits (Drinking, Bathing, Irrigation, Fishing) used to judge water usability."""
+    from backend.config import settings
+    return settings.standards.model_dump()
+
+
 @router.get("/wqi-directory")
 async def get_wqi_directory(
     request: Request,

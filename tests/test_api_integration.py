@@ -308,3 +308,10 @@ def test_pin_report_and_borewell_references(client, monkeypatch):
     assert dl.status_code == 200
     assert dl.headers.get("content-type", "").startswith("application/pdf")
     assert len(dl.content) > 1000
+
+    assert len(data["verdict"]["details"]) >= 18
+    std_resp = client.get(f"{_prefix()}/analysis/standards")
+    assert std_resp.status_code == 200
+    stds = std_resp.json()
+    for cat in ("drinking", "bathing", "irrigation", "fishing"):
+        assert cat in stds

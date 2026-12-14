@@ -48,6 +48,36 @@ class DataService:
         self.satellite = SatelliteProcessor()
         self._load_cached_data()
     
+    def _build_records_index(self) -> None:
+        """Build O(1) lookup index of records by waterbody_id."""
+        if self.records_df is not None and len(self.records_df) > 0:
+            self._records_by_wb = {
+                wb_id: grp for wb_id, grp in self.records_df.groupby("waterbody_id", sort=False)
+            }
+            self._records_by_wb_len = len(self.records_df)
+        else:
+            self._records_by_wb = {}
+            self._records_by_wb_len = 0
+
+    def _get_wb_records_df(
+        self,
+        waterbody_id: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None,
+    ) -> pd.DataFrame:
+        if self.records_df is None or len(self.records_df) == 0:
+            return pd.DataFrame()
+        if not hasattr(self, "_records_by_wb") or getattr(self, "_records_by_wb_len", -1) != len(self.records_df):
+            self._build_records_index()
+        df = self._records_by_wb.get(waterbody_id, self.records_df.iloc[0:0])
+        if len(df) == 0:
+            return df
+        if start_date is not None:
+            df = df[df["timestamp"] >= start_date]
+        if end_date is not None:
+            df = df[df["timestamp"] <= end_date]
+        return df
+
     def _load_cached_data(self) -> None:
         """Load pre-computed sample data if available."""
         cache_dir = Path("sample_data")
@@ -64,6 +94,7 @@ class DataService:
                 self._create_sample_data()
         else:
             self._create_sample_data()
+        self._build_records_index()
     
     def _create_sample_data(self) -> None:
         """Create sample data for offline demo - 3 Bengaluru lakes."""
@@ -457,6 +488,71 @@ class DataService:
         df = df.sort_values("timestamp")
         return [WaterQualityRecord(**row) for _, row in df.iterrows()]
     
+    def _summarize_param_df(self, param_df: pd.DataFrame, parameter: str) -> Optional[ParameterSummary]:
+        """Vectorized ParameterSummary computation without row-wise Pydantic allocation."""
+        if param_df is None or len(param_df) == 0:
+            return None
+
+        ordered = param_df.sort_values("timestamp")
+        values = ordered["value"].to_numpy(dtype=float)
+        if len(values) == 0:
+            return None
+
+        tiers_series = ordered["tier"].astype(str)
+        tier_counts_raw = tiers_series.value_counts().to_dict()
+        dominant_tier_raw = max(tier_counts_raw, key=tier_counts_raw.get) if tier_counts_raw else DataTier.MEASURED.value
+        try:
+            dominant_tier = DataTier(dominant_tier_raw)
+        except ValueError:
+            dominant_tier = DataTier.MEASURED
+
+        avg_confidence = float(ordered["confidence"].mean()) if "confidence" in ordered else 0.7
+        limit, limit_type = self._get_standard_limit(parameter)
+
+        exceedance_count = 0
+        if limit is not None:
+            if limit_type == "max":
+                exceedance_count = int((values > limit).sum())
+            elif limit_type == "min":
+                exceedance_count = int((values < limit).sum())
+
+        months = ordered["timestamp"].dt.month
+        seasons = months.map(self._get_season)
+        seasonal = ordered.groupby(seasons)["value"].mean().to_dict()
+
+        trend, trend_p = self._compute_trend(values.tolist())
+
+        mean_val = float(np.mean(values))
+        status = ParameterStatus.WITHIN_LIMIT
+        if limit is not None:
+            if (limit_type == "max" and mean_val > limit) or (limit_type == "min" and mean_val < limit):
+                status = ParameterStatus.EXCEEDS_LIMIT
+        if tier_counts_raw.get(DataTier.INTERPOLATED.value, 0) > len(values) * 0.5:
+            status = ParameterStatus.INTERPOLATED
+
+        unit_val = str(ordered["unit"].iloc[0]) if "unit" in ordered and len(ordered["unit"]) > 0 else ""
+
+        return ParameterSummary(
+            parameter=parameter,
+            unit=unit_val,
+            mean=mean_val,
+            median=float(np.median(values)),
+            min=float(np.min(values)),
+            max=float(np.max(values)),
+            std=float(np.std(values)),
+            count=len(values),
+            exceedance_count=exceedance_count,
+            exceedance_rate=exceedance_count / len(values) if len(values) else 0.0,
+            limit=limit,
+            limit_type=limit_type,
+            status=status,
+            confidence=avg_confidence,
+            tier=dominant_tier,
+            seasonal_pattern={str(k): float(v) for k, v in seasonal.items()},
+            trend=trend,
+            trend_p_value=trend_p,
+        )
+
     def get_parameter_summary(
         self,
         waterbody_id: str,
@@ -466,69 +562,10 @@ class DataService:
         """Get statistical summary for a parameter at a waterbody."""
         end_date = datetime.now()
         start_date = end_date - timedelta(days=years * 365)
-        
-        records = self.get_records(waterbody_id, parameter, start_date, end_date)
-        if not records:
+        df = self._get_wb_records_df(waterbody_id, start_date=start_date, end_date=end_date)
+        if len(df) == 0:
             return None
-        
-        values = [r.value for r in records]
-        tiers = [r.tier for r in records]
-        confidences = [r.confidence for r in records]
-        
-        # Determine dominant tier
-        tier_counts = {}
-        for t in tiers:
-            tier_counts[t] = tier_counts.get(t, 0) + 1
-        dominant_tier = max(tier_counts, key=tier_counts.get) if tier_counts else DataTier.MEASURED
-        
-        avg_confidence = np.mean(confidences) if confidences else 0
-        
-        # Get limit from standards
-        limit, limit_type = self._get_standard_limit(parameter)
-        
-        exceedance_count = 0
-        if limit is not None:
-            if limit_type == "max":
-                exceedance_count = sum(1 for v in values if v > limit)
-            elif limit_type == "min":
-                exceedance_count = sum(1 for v in values if v < limit)
-        
-        # Seasonal pattern (monthly means)
-        df = pd.DataFrame([{"month": r.timestamp.month, "value": r.value, "season": self._get_season(r.timestamp.month)} for r in records])
-        seasonal = df.groupby("season")["value"].mean().to_dict() if len(df) > 0 else {}
-        
-        # Trend
-        trend, trend_p = self._compute_trend(values)
-        
-        status = ParameterStatus.WITHIN_LIMIT
-        if limit is not None:
-            if limit_type == "max" and np.mean(values) > limit:
-                status = ParameterStatus.EXCEEDS_LIMIT
-            elif limit_type == "min" and np.mean(values) < limit:
-                status = ParameterStatus.EXCEEDS_LIMIT
-        if tier_counts.get(DataTier.INTERPOLATED, 0) > len(values) * 0.5:
-            status = ParameterStatus.INTERPOLATED
-        
-        return ParameterSummary(
-            parameter=parameter,
-            unit=records[0].unit,
-            mean=float(np.mean(values)),
-            median=float(np.median(values)),
-            min=float(np.min(values)),
-            max=float(np.max(values)),
-            std=float(np.std(values)),
-            count=len(values),
-            exceedance_count=exceedance_count,
-            exceedance_rate=exceedance_count / len(values) if values else 0,
-            limit=limit,
-            limit_type=limit_type,
-            status=status,
-            confidence=float(avg_confidence),
-            tier=dominant_tier,
-            seasonal_pattern=seasonal,
-            trend=trend,
-            trend_p_value=trend_p,
-        )
+        return self._summarize_param_df(df[df["parameter"] == parameter], parameter)
     
     def _get_season(self, month: int) -> str:
         if month in [3, 4, 5]:
@@ -586,8 +623,8 @@ class DataService:
         end_date = datetime.now()
         start_date = end_date - timedelta(days=years * 365)
         
-        records = self.get_records(waterbody_id, start_date=start_date, end_date=end_date)
-        if not records:
+        wb_df = self._get_wb_records_df(waterbody_id, start_date=start_date, end_date=end_date)
+        if len(wb_df) == 0:
             return UsabilityResult(
                 verdict=UsabilityVerdict.NOT_USABLE,
                 confidence=ConfidenceLevel.INSUFFICIENT,
@@ -598,20 +635,15 @@ class DataService:
                 plain_language="No monitoring data available",
             )
         
-        # Group by parameter
-        param_groups: Dict[str, List[WaterQualityRecord]] = {}
-        for r in records:
-            param_groups.setdefault(r.parameter, []).append(r)
-        
         details = {}
         exceeding = 0
         checked = 0
         reasons = []
         
-        for param, param_records in param_groups.items():
-            summary = self.get_parameter_summary(waterbody_id, param, years)
+        for param, param_df in wb_df.groupby("parameter", sort=False):
+            summary = self._summarize_param_df(param_df, str(param))
             if summary:
-                details[param] = summary
+                details[str(param)] = summary
                 checked += 1
                 if summary.status == ParameterStatus.EXCEEDS_LIMIT:
                     exceeding += 1
@@ -681,8 +713,8 @@ class DataService:
         end_date = datetime.now()
         start_date = end_date - timedelta(days=years * 365)
         
-        records = self.get_records(waterbody_id, start_date=start_date, end_date=end_date)
-        if not records:
+        wb_df = self._get_wb_records_df(waterbody_id, start_date=start_date, end_date=end_date)
+        if len(wb_df) == 0:
             return ContaminantReport(
                 waterbody_id=waterbody_id,
                 period_years=years,
@@ -692,32 +724,23 @@ class DataService:
                 trend_summary={},
             )
         
-        param_groups: Dict[str, List[WaterQualityRecord]] = {}
-        for r in records:
-            param_groups.setdefault(r.parameter, []).append(r)
-        
         parameters = []
         worst_contaminants = []
-        
-        for param, param_records in param_groups.items():
-            summary = self.get_parameter_summary(waterbody_id, param, years)
-            if summary and summary.status == ParameterStatus.EXCEEDS_LIMIT:
-                parameters.append(summary)
-                worst_contaminants.append(param)
-        
-        # Seasonal summary
         seasonal_summary = {}
-        for param in param_groups.keys():
-            summary = self.get_parameter_summary(waterbody_id, param, years)
-            if summary and summary.seasonal_pattern:
-                seasonal_summary[param] = summary.seasonal_pattern
-        
-        # Trend summary
         trend_summary = {}
-        for param in param_groups.keys():
-            summary = self.get_parameter_summary(waterbody_id, param, years)
-            if summary and summary.trend:
-                trend_summary[param] = summary.trend
+        
+        for param, param_df in wb_df.groupby("parameter", sort=False):
+            p_name = str(param)
+            summary = self._summarize_param_df(param_df, p_name)
+            if not summary:
+                continue
+            if summary.status == ParameterStatus.EXCEEDS_LIMIT:
+                parameters.append(summary)
+                worst_contaminants.append(p_name)
+            if summary.seasonal_pattern:
+                seasonal_summary[p_name] = summary.seasonal_pattern
+            if summary.trend:
+                trend_summary[p_name] = summary.trend
         
         return ContaminantReport(
             waterbody_id=waterbody_id,

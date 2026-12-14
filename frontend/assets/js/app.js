@@ -119,8 +119,11 @@
             } else if (waterbodyId) {
                 window.aquaTwinAPI.getWaterbody(waterbodyId)
                     .then(wb => {
-                        window.aquaTwinMap?.selectWaterbody(wb);
-                        window.ui.showWaterbodyDetails(wb);
+                        if (window.aquaTwinMap) {
+                            window.aquaTwinMap.selectWaterbody(wb);
+                        } else {
+                            window.ui.showWaterbodyDetails(wb);
+                        }
                     })
                     .catch(err => console.error('Failed to load waterbody:', err));
             }

@@ -2,23 +2,23 @@
  * AquaTwin v2 Service Worker
  * Enables offline functionality and caching
  */
-const CACHE_NAME = 'aquatwin-v2.0.8';
+const CACHE_NAME = 'aquatwin-v2.0.11';
 const STATIC_ASSETS = [
     '/',
     '/index.html',
-    '/assets/css/main.css?v=2.0.8',
-    '/assets/js/config.js?v=2.0.8',
-    '/assets/js/api.js?v=2.0.8',
-    '/assets/js/map.js?v=2.0.8',
-    '/assets/js/charts.js?v=2.0.8',
-    '/assets/js/ui.js?v=2.0.8',
-    '/assets/js/app.js?v=2.0.8',
+    '/assets/css/main.css?v=2.0.11',
+    '/assets/js/config.js?v=2.0.11',
+    '/assets/js/api.js?v=2.0.11',
+    '/assets/js/map.js?v=2.0.11',
+    '/assets/js/charts.js?v=2.0.11',
+    '/assets/js/ui.js?v=2.0.11',
+    '/assets/js/app.js?v=2.0.11',
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
     'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
     'https://cdn.plot.ly/plotly-2.27.0.min.js',
 ];
 
-const API_CACHE_NAME = 'aquatwin-api-v2.0.8';
+const API_CACHE_NAME = 'aquatwin-api-v2.0.11';
 const API_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 
 // Install event - cache static assets
@@ -57,9 +57,8 @@ self.addEventListener('fetch', (event) => {
     // Skip chrome-extension and other non-http(s) schemes
     if (!url.protocol.startsWith('http')) return;
     
-    // API requests - cache with network-first strategy
-    if (url.pathname.startsWith('/api/')) {
-        event.respondWith(networkFirstThenCache(request));
+    // Let API requests pass directly so frontend AbortController handles errors & retries cleanly
+    if (url.pathname.startsWith('/api/') || url.pathname === '/health') {
         return;
     }
     
@@ -109,8 +108,11 @@ async function networkFirstThenCache(request) {
         request.url.includes('/api/') ? API_CACHE_NAME : CACHE_NAME
     );
     
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
     try {
-        const response = await fetch(request);
+        const response = await fetch(request, { signal: controller.signal });
+        clearTimeout(timer);
         
         if (response.ok) {
             // Cache successful responses
@@ -126,13 +128,11 @@ async function networkFirstThenCache(request) {
         
         return response;
     } catch (error) {
+        clearTimeout(timer);
         // Network failed, try cache
         const cached = await cache.match(request);
         if (cached) {
-            // Add header to indicate cached response
-            const response = cached.clone();
-            response.headers.set('X-AquaTwin-Cached', 'true');
-            return response;
+            return cached;
         }
         
         // For navigation requests, return offline page

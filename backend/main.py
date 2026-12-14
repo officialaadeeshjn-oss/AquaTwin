@@ -72,6 +72,7 @@ async def lifespan(app: FastAPI):
         geochem_service=app.state.geochem_service,
         internet_service=app.state.internet_service,
     )
+    app.state.pin_report_service.warm_cache(years=5)
     
     logger.info("Services initialized")
     yield

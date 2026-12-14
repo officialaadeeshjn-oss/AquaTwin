@@ -9,7 +9,7 @@ import logging
 import math
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait as wait_futures
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -33,10 +33,9 @@ class InternetWaterService:
     """Fetches real-time waterbody, borewell, WQP lab, and climate data from public internet APIs."""
 
     CACHE_TTL_SECONDS = 900  # 15 minutes
+    HEADERS = {"User-Agent": "AquaTwin-v2/2.0 (water-digital-twin)"}
 
     def __init__(self):
-        self.session = requests.Session()
-        self.session.headers.update({"User-Agent": "AquaTwin-v2/2.0 (water-digital-twin)"})
         self._cache: Dict[Tuple[float, float, int], Tuple[float, Dict[str, Any]]] = {}
 
     def discover_at_pin(
@@ -57,18 +56,39 @@ class InternetWaterService:
         if os.getenv("AQUATWIN_OFFLINE", "").lower() in ("1", "true", "yes"):
             return self._offline_payload(lat, lng)
 
-        with ThreadPoolExecutor(max_workers=5) as pool:
+        pool = ThreadPoolExecutor(max_workers=5)
+        try:
             f_geo = pool.submit(self._fetch_nominatim, lat, lng)
             f_photon = pool.submit(self._fetch_photon_water_and_borewells, lat, lng, radius_km)
             f_osm = pool.submit(self._fetch_overpass_water_and_borewells, lat, lng, min(radius_km, 8.0))
             f_wqp = pool.submit(self._fetch_wqp_stations_and_records, lat, lng, min(radius_km, 25.0), years)
             f_wx = pool.submit(self._fetch_open_meteo_5yr, lat, lng, years)
 
-            geo_res = f_geo.result()
-            photon_res = f_photon.result()
-            osm_res = f_osm.result()
-            wqp_res = f_wqp.result()
-            wx_res = f_wx.result()
+            wait_futures([f_geo, f_photon, f_osm, f_wqp, f_wx], timeout=5.5)
+
+            geo_res = f_geo.result() if f_geo.done() else {
+                "place_name": f"Location ({lat:.4f}, {lng:.4f})",
+                "address": {},
+                "status": {"source": "OSM Nominatim", "status": "unavailable", "items_found": 0, "note": "Timed out (>5.5s)"},
+            }
+            photon_res = f_photon.result() if f_photon.done() else {
+                "waterbodies": [], "borewells": [],
+                "status": {"source": "OSM Photon (Live)", "status": "unavailable", "items_found": 0, "note": "Timed out (>5.5s)"},
+            }
+            osm_res = f_osm.result() if f_osm.done() else {
+                "waterbodies": [], "borewells": [],
+                "status": {"source": "OSM Overpass", "status": "unavailable", "items_found": 0, "note": "Timed out (>5.5s)"},
+            }
+            wqp_res = f_wqp.result() if f_wqp.done() else {
+                "stations": [], "records": [],
+                "status": {"source": "Water Quality Portal (USGS/EPA)", "status": "unavailable", "items_found": 0, "note": "Timed out (>5.5s)"},
+            }
+            wx_res = f_wx.result() if f_wx.done() else {
+                "climate": {},
+                "status": {"source": "Open-Meteo 5-Yr Climate", "status": "unavailable", "items_found": 0, "note": "Timed out (>5.5s)"},
+            }
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
         # Merge Photon + Overpass deduplicating by normalized name + type
         merged_wbs = self._merge_discovered(photon_res["waterbodies"], osm_res["waterbodies"], lat, lng)
@@ -112,10 +132,11 @@ class InternetWaterService:
     def _fetch_nominatim(self, lat: float, lng: float) -> Dict[str, Any]:
         """Reverse geocode via OpenStreetMap Nominatim."""
         try:
-            resp = self.session.get(
+            resp = requests.get(
                 "https://nominatim.openstreetmap.org/reverse",
                 params={"format": "jsonv2", "lat": lat, "lon": lng, "zoom": 14, "addressdetails": 1},
-                timeout=4,
+                headers=self.HEADERS,
+                timeout=(2.0, 2.5),
             )
             if resp.status_code == 200:
                 data = resp.json()
@@ -200,10 +221,11 @@ class InternetWaterService:
 
         def _query_photon(q_term: str, default_type: str):
             try:
-                resp = self.session.get(
+                resp = requests.get(
                     "https://photon.komoot.io/api/",
                     params={"q": q_term, "lat": lat, "lon": lng, "limit": 20},
-                    timeout=3.5,
+                    headers=self.HEADERS,
+                    timeout=(2.0, 2.5),
                 )
                 if resp.status_code == 200:
                     return q_term, default_type, resp.json().get("features", [])
@@ -319,7 +341,12 @@ class InternetWaterService:
 
         for endpoint in endpoints:
             try:
-                resp = self.session.post(endpoint, data={"data": query}, timeout=4)
+                resp = requests.post(
+                    endpoint,
+                    data={"data": query},
+                    headers=self.HEADERS,
+                    timeout=(2.0, 3.0),
+                )
                 if resp.status_code != 200:
                     continue
                 elements = resp.json().get("elements", [])
@@ -408,10 +435,11 @@ class InternetWaterService:
         b_box = f"{lng - deg_lng:.4f},{lat - deg_lat:.4f},{lng + deg_lng:.4f},{lat + deg_lat:.4f}"
 
         try:
-            resp = self.session.get(
+            resp = requests.get(
                 "https://www.waterqualitydata.us/data/Station/search",
                 params={"bBox": b_box, "mimeType": "geojson", "zip": "no"},
-                timeout=4,
+                headers=self.HEADERS,
+                timeout=(2.0, 2.5),
             )
             if resp.status_code == 200:
                 features = resp.json().get("features", [])[:15]
@@ -437,7 +465,7 @@ class InternetWaterService:
 
                 if stations:
                     start_str = (datetime.now() - timedelta(days=years * 365)).strftime("%m-%d-%Y")
-                    r_resp = self.session.get(
+                    r_resp = requests.get(
                         "https://www.waterqualitydata.us/data/Result/search",
                         params={
                             "bBox": b_box,
@@ -445,7 +473,8 @@ class InternetWaterService:
                             "mimeType": "csv",
                             "zip": "no",
                         },
-                        timeout=5,
+                        headers=self.HEADERS,
+                        timeout=(2.0, 2.5),
                     )
                     if r_resp.status_code == 200 and r_resp.text:
                         import csv
@@ -500,7 +529,7 @@ class InternetWaterService:
         climate: Dict[str, Any] = {}
 
         try:
-            resp = self.session.get(
+            resp = requests.get(
                 "https://archive-api.open-meteo.com/v1/archive",
                 params={
                     "latitude": lat,
@@ -510,7 +539,8 @@ class InternetWaterService:
                     "daily": "temperature_2m_mean,precipitation_sum",
                     "timezone": "auto",
                 },
-                timeout=5,
+                headers=self.HEADERS,
+                timeout=(2.0, 3.0),
             )
             if resp.status_code == 200:
                 daily = resp.json().get("daily", {})
